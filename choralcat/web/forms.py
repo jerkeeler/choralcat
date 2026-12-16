@@ -104,7 +104,7 @@ class CompositionForm(OrgForm):
         self.fields["voicing"].widget.queryset = comp_filter
 
         def simple_choices(model: Type[Model]) -> Any:
-            return model.objects.filter(organization=self.org).values_list("pk", "value")
+            return model._default_manager.filter(organization=self.org).values_list("pk", "value")
 
         self.fields["categories"].widget.choices = simple_choices(Category)
         self.fields["tags"].widget.choices = simple_choices(Tag)

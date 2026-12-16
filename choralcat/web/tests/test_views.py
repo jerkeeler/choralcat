@@ -23,7 +23,8 @@ def test_login_rejects_wrong_password(client: Client) -> None:
 
 @pytest.mark.django_db
 def test_logout(logged_in_client: Client) -> None:
-    res = logged_in_client.get("/logout/")
+    assert_that(logged_in_client.get("/").content.decode()).contains('<form method="post" action="/logout/">')
+    res = logged_in_client.post("/logout/")
     assert_that(res.status_code).is_equal_to(302)
     assert_that(res.url).is_equal_to("/")
     assert "_auth_user_id" not in logged_in_client.session

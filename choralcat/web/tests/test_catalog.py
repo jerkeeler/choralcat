@@ -87,7 +87,7 @@ def test_create_composition(logged_in_client: Client, org: Organization, compose
     )
     composition = Composition.objects.get(title="Bogoróditse Devo")
     assert response.status_code == 302
-    assert response.url == f"/catalog/{composition.slug}/"
+    assert response.url == composition.get_absolute_url()
     assert composition.slug.startswith("bogoroditse-devo-")
     assert composition.title_unidecode == "Bogoroditse Devo"
     assert composition.duration == timedelta(minutes=3, seconds=15)

@@ -2,7 +2,6 @@ import logging
 from typing import Any, Optional, Union
 
 from django.db import models
-from django.db.models.manager import BaseManager
 from unidecode import unidecode
 
 from .utils import gen_slug
@@ -12,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 class AutoSlugField(models.SlugField):
     description = "A field that autogenerates a unique slug based on another field"
-    manager: BaseManager[models.Model]
+    manager: models.Manager[models.Model]
 
     def __init__(self, populated_from: Optional[Union[str, list[str]]] = None, *args: Any, **kwargs: Any) -> None:
         if populated_from is None:

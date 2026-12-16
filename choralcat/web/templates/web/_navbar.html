@@ -60,8 +60,10 @@
       <div class="absolute inset-y-0 right-0 flex items-center pr-2 sm:static sm:inset-auto sm:ml-6 sm:pr-0">
         {% if user.is_authenticated %}
           <span class="mr-2 hidden sm:block">{{ user.username }}</span>
-          {% url 'logout' as logout_url %}
-          {% button_link location=logout_url text="Log Out" %}
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            {% button "submit" "Log Out" %}
+          </form>
         {% else %}
           {% url 'login' as login_url %}
           {% button_link text="Log In" location=login_url  %}

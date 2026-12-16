@@ -1,5 +1,5 @@
 import dataclasses
-from typing import Any
+from typing import Any, cast
 
 
 def camel_to_snake(input_str: str) -> str:
@@ -7,4 +7,6 @@ def camel_to_snake(input_str: str) -> str:
 
 
 def assert_field_instance(instance: Any, field: dataclasses.Field) -> None:
-    assert isinstance(instance, field.type), f"{field.name} expected type {field.type} but found {type(instance)}"
+    assert isinstance(
+        instance, cast(type, field.type)
+    ), f"{field.name} expected type {field.type} but found {type(instance)}"

@@ -11,9 +11,9 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
-from django.http.response import Http404, HttpResponseBase
+from django.http.response import Http404
 from django.shortcuts import render
-from django.urls import reverse_lazy
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.generic import DetailView, ListView
 
@@ -50,7 +50,7 @@ class ChoralcatLoginView(LoginView):
 
 
 class ChoralcatLogoutView(LogoutView):
-    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if self.request.user and self.request.user.is_authenticated:
             logger.info(f"User {self.request.user} has logged out")
         return super().dispatch(request, *args, **kwargs)
@@ -139,7 +139,7 @@ def catalog_score_upload(request: CCHttpRequest, slug: str) -> HttpResponse:
     form = CompositionScoreForm(request.POST, request.FILES)
     if form.is_valid() and request.org:
         with transaction.atomic():
-            file = request.FILES["file"]
+            file = form.cleaned_data["file"]
             composition_score, _ = CompositionScore.objects.get_or_create(composition=composition)
             composition_score.name = str(file)
             logger.info(
@@ -230,25 +230,25 @@ class CompositionUpdateView(LoginRequiredMixin, OrgFilterMixin, OrgUpdateView):
 @login_required
 @require_POST
 def category_add(request: CCHttpRequest) -> HttpResponse:
-    return _simple_add_view(request, Category, "categories", reverse_lazy("category_add"))
+    return _simple_add_view(request, Category, "categories", reverse("category_add"))
 
 
 @login_required
 @require_POST
 def instrument_add(request: CCHttpRequest) -> HttpResponse:
-    return _simple_add_view(request, Instrument, "accompaniment", reverse_lazy("instrument_add"))
+    return _simple_add_view(request, Instrument, "accompaniment", reverse("instrument_add"))
 
 
 @login_required
 @require_POST
 def topic_add(request: CCHttpRequest) -> HttpResponse:
-    return _simple_add_view(request, Topic, "topics", reverse_lazy("topic_add"))
+    return _simple_add_view(request, Topic, "topics", reverse("topic_add"))
 
 
 @login_required
 @require_POST
 def tag_add(request: CCHttpRequest) -> HttpResponse:
-    return _simple_add_view(request, Tag, "tags", reverse_lazy("tag_add"))
+    return _simple_add_view(request, Tag, "tags", reverse("tag_add"))
 
 
 @transaction.atomic
@@ -269,7 +269,7 @@ def _simple_add_view(request: CCHttpRequest, model: Type[T], relationship_name: 
             new_object = org_filter(model, request).get(value=new_value)
             logger.debug(f"Found value {new_value}")
         except model.DoesNotExist:
-            new_object = model.objects.create(value=new_value, organization=request.org)
+            new_object = model._default_manager.create(value=new_value, organization=request.org)
             logger.info(f"{request.user} created new {model.__name__} {new_value}")
         if new_object not in current_values:
             current_values.append(new_object)

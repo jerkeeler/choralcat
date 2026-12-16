@@ -37,7 +37,7 @@ def test_create_program(logged_in_client: Client, org: Organization) -> None:
     response = logged_in_client.post("/programs/new/", {"title": "Spring", "season": "2022"})
     program = Program.objects.get(title="Spring")
     assert response.status_code == 302
-    assert response.url == f"/programs/{program.slug}/"
+    assert response.url == program.get_absolute_url()
     assert program.organization == org
     assert program.ordering == {"compositions": []}
 
