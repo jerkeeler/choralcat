@@ -7,17 +7,27 @@ from ..models import Organization
 
 
 @pytest.mark.django_db
-def test_login(client: Client):
-    res = client.post("/login/", {"name": "test_user", "password": "testpassword"})
-    assert_that(res.status_code).is_equal_to(200)
+def test_login(client: Client) -> None:
+    res = client.post("/login/", {"username": "test_user", "password": "testpassword"})
+    assert_that(res.status_code).is_equal_to(302)
+    assert_that(res.url).is_equal_to("/catalog")
+    assert "_auth_user_id" in client.session
 
 
 @pytest.mark.django_db
-def test_logout(client: Client) -> None:
-    client.post("/login/", {"name": "test_user", "password": "testpassword"})
-    res = client.get("/logout/", follow=True)
+def test_login_rejects_wrong_password(client: Client) -> None:
+    res = client.post("/login/", {"username": "test_user", "password": "wrong"})
     assert_that(res.status_code).is_equal_to(200)
-    assert_that(res.redirect_chain[-1][0]).is_equal_to("/")
+    assert "_auth_user_id" not in client.session
+
+
+@pytest.mark.django_db
+def test_logout(logged_in_client: Client) -> None:
+    assert_that(logged_in_client.get("/").content.decode()).contains('<form method="post" action="/logout/">')
+    res = logged_in_client.post("/logout/")
+    assert_that(res.status_code).is_equal_to(302)
+    assert_that(res.url).is_equal_to("/")
+    assert "_auth_user_id" not in logged_in_client.session
 
 
 urls = [

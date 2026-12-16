@@ -1,74 +1,60 @@
-version: "3.7"
+x-app: &app
+  image: "ghcr.io/jerkeeler/choralcat:${VERSION:?Set VERSION to an image tag}"
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    REDIS_HOST: redis
+  volumes:
+    - ./data:/app/code/data
 
 services:
   app:
-    image: "jerkeeler/choralcat:app-${VERSION}"
-    restart: unless-stopped
-    command: ../venv/bin/gunicorn choralcat.wsgi -w=4 --bind=0.0.0.0:8000
-    working_dir: /app/code
-    environment: &app-env
-      LOG_LEVEL: "${LOG_LEVEL}"
-      DEBUG: "${DEBUG}"
-      SECRET_KEY: "${SECRET_KEY}"
-      ALLOWED_HOSTS: "${ALLOWED_HOSTS}"
-      CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS}"
-      REDIS_PASSWORD: "${REDIS_PASSWORD}"
-      REDIS_HOST: "${REDIS_HOST}"
-      REDIS_PORT: "${REDIS_PORT}"
-      EMAIL_HOST: "${EMAIL_HOST}"
-      EMAIL_PORT: "${EMAIL_PORT}"
-      EMAIL_HOST_USER: "${EMAIL_HOST_USER}"
-      EMAIL_HOST_PASSWORD: "${EMAIL_HOST_PASSWORD}"
-      ADMIN_EMAILS: "${ADMIN_EMAILS}"
-      ADMIN_NAMES: "${ADMIN_NAMES}"
-      AWS_S3_ACCESS_KEY_ID: "${AWS_S3_ACCESS_KEY_ID}"
-      AWS_S3_SECRET_ACCESS_KEY: "${AWS_S3_SECRET_ACCESS_KEY}"
-      AWS_STORAGE_BUCKET_NAME: "${AWS_STORAGE_BUCKET_NAME}"
-      AWS_S3_ENDPOINT_URL: "${AWS_S3_ENDPOINT_URL}"
-    volumes:
-      - ./data:/app/code/data
+    <<: *app
+    # server-caddy proxies to choralcat-web, see github.com/jerkeeler/server-caddy
+    networks:
+      default:
+      choralcat-proxy:
+        aliases: [choralcat-web]
+    # Django only answers hosts in ALLOWED_HOSTS
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          from urllib.request import Request, urlopen
+          urlopen(Request("http://localhost:8000/", headers={"Host": "choralcat.org"}), timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 2s
+    depends_on:
+      - redis
   celery-worker:
-    image: "jerkeeler/choralcat:app-${VERSION}"
-    restart: unless-stopped
+    <<: *app
     command: >
-      ../venv/bin/celery -A choralcat worker -n w1@%h
-      --logfile=/app/code/data/logs/celery/%n%I.log --loglevel="INFO"
+      celery -A choralcat worker -n w1@%h
+      --logfile=/app/code/data/logs/celery/%n%I.log --loglevel=INFO
       --time-limit=300 --concurrency=1
-    working_dir: /app/code
-    environment: *app-env
-    volumes: &celery-volumes
-      - ./data:/app/code/data
     depends_on:
       - app
       - redis
   celery-beat:
-    image: "jerkeeler/choralcat:app-${VERSION}"
-    restart: unless-stopped
+    <<: *app
     command: >
-      ../venv/bin/celery -A choralcat beat
-      --logfile=/app/code/data/logs/celery/beat.log --loglevel="INFO"
-    working_dir: /app/code
-    environment: *app-env
-    volumes: *celery-volumes
+      celery -A choralcat beat
+      --logfile=/app/code/data/logs/celery/beat.log --loglevel=INFO
     depends_on:
       - celery-worker
   redis:
-    image: redis:6.2
+    image: redis:7-alpine
     restart: unless-stopped
     volumes:
       - redis:/data
-  caddy:
-    image: "jerkeeler/choralcat:caddy-${VERSION}"
-    restart: unless-stopped
-    ports:
-       - "80:80"
-       - "443:443"
-       - "56789:56789"  # Enables Caddy api for metrics collection
-    volumes:
-        - caddy_data:/data
-        - /var/log/caddy:/var/log/caddy
+
+networks:
+  choralcat-proxy:
+    external: true
 
 volumes:
   redis:
-  caddy_data:
-    external: true

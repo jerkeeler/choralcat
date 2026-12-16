@@ -1,7 +1,7 @@
 import logging
 import os
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from glob import glob
 from typing import Any
 
@@ -27,7 +27,7 @@ def backup_sqlite_database() -> None:
         logger.info(f"Copied {total - remaining} of {total} pages...")
 
     logger.info("Starting new database backup")
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     backup_name = BACKUP_FILENAME.format(now=now, dateformat=BACKUP_FILENAME_DATEFORMAT)
     con = sqlite3.connect(os.path.join("data", "db.sqlite3"))
     bck = sqlite3.connect(os.path.join("data", "backups", backup_name))
@@ -40,13 +40,13 @@ def backup_sqlite_database() -> None:
 
 @shared_task
 def cleanup_sqlite_backups() -> None:
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     logger.info("Removing backups more than a week old")
     all_backups = glob(os.path.join(BACKUP_DIR, "*.sqlite3"))
     seven_days_ago = now - timedelta(days=BACKUP_RETENTION_DAYS)
     for backup in all_backups:
         basename = os.path.basename(backup)
-        db_date = datetime.strptime(basename[10:-8], BACKUP_FILENAME_DATEFORMAT)
+        db_date = datetime.strptime(basename[10:-8], BACKUP_FILENAME_DATEFORMAT).replace(tzinfo=UTC)
         if db_date < seven_days_ago:
             logger.info(f"Removing {basename}")
             os.remove(backup)

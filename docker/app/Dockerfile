@@ -1,28 +1,30 @@
-FROM python:3.10-slim-buster as base
-RUN apt-get update  \
-    && apt-get install -y vim
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+FROM node:24-slim AS assets
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY frontend/ frontend/
+# Tailwind scans the templates and Python files for class names
+COPY choralcat/ choralcat/
+RUN npm run prod
 
-RUN groupadd -g 1001 app  \
-    && useradd -r -u 1001 -g app app-user
-USER app-user
+FROM python:3.13-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/uv
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/app/venv \
+    PATH=/app/venv/bin:$PATH
 
 WORKDIR /app/code
-COPY --chown=app-user:app . .
-# Remove all static files and only copy the json manifest
-RUN rm -r staticfiles/
-COPY --chown=app-user:app staticfiles/staticfiles.json staticfiles/
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked --no-dev --no-cache
 
-USER root
-RUN python3 -m venv ../venv \
-    && ../venv/bin/pip install --no-cache-dir -r requirements/requirements.txt  \
-    && chown -R app-user:app ../venv
+COPY . .
+COPY --from=assets /build/static static/
+RUN mkdir -p data/logs/celery data/backups && DEBUG=True python manage.py collectstatic --noinput
+
+# Matches app-user on the host, which owns the mounted data directory
+RUN groupadd -g 1000 app && useradd -r -u 1000 -g app app-user \
+    && chown -R app-user:app data
 USER app-user
 
-FROM base as dev
-RUN ../venv/bin/pip-sync requirements/requirements.txt requirements/dev-requirements.txt
-CMD ["../venv/bin/python", "manage.py", "runserver", "0.0.0.0:8000"]
-
-FROM base as prod
-CMD ["../venv/bin/gunicorn", "-w", "4", "choralcat.wsgi", "--bind", "0.0.0.0:8000"]
+CMD ["gunicorn", "choralcat.wsgi", "-w=4", "--bind=0.0.0.0:8000", "--no-control-socket"]

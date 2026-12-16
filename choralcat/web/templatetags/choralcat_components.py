@@ -74,7 +74,7 @@ T = TypeVar("T")
 def component(template_str: Optional[str] = None) -> Callable[[Type[T]], Type[T]]:
     def wrapper(component_class: Type[T]) -> Type[T]:
         cls = dataclasses.dataclass(component_class)
-        fields = dataclasses.fields(cls)
+        fields = dataclasses.fields(cls)  # type: ignore[arg-type]
         field_dct = {field.name: field for field in fields}
         component_name = camel_to_snake(cls.__name__)
         template_name = f"{template_str}.html" if template_str else f"{component_name}.html"

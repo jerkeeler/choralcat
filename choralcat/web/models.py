@@ -215,7 +215,7 @@ class Attachment(models.Model):
 
     @property
     def extension(self) -> str:
-        _, extension = os.path.splitext(self.file.name)
+        _, extension = os.path.splitext(self.file.name or "")
         return str(extension)
 
 

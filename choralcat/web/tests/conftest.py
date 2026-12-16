@@ -14,7 +14,8 @@ all_fixtures_glob = os.path.join(settings.BASE_DIR, "choralcat", "web", "fixture
 @pytest.fixture(scope="session")
 def django_db_setup(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock():
-        Organization.objects.create(name="Chanticleer")
+        # The data migration creates this organization before slugs exist, saving it generates one
+        Organization.objects.get_or_create(name="Chanticleer")[0].save()
         User.objects.create(pk=1, username="test_user", password=make_password("testpassword"))
 
 

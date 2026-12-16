@@ -10,7 +10,7 @@ T = TypeVar("T", bound=models.Model)
 
 
 def org_filter(model: Type[T], request: CCHttpRequest) -> QuerySet[T]:
-    return model.objects.filter(organization=request.org)
+    return model._default_manager.filter(organization=request.org)
 
 
 def get_object_or_404(klass: Type[T], request: CCHttpRequest, *args: Any, **kwargs: Any) -> T:

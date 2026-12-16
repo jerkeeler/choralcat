@@ -1,0 +1,40 @@
+[project]
+name = "choralcat"
+version = "1.0.0"
+description = "Choral music management system"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "boto3",
+    "celery[redis]",
+    "django>=5.2,<5.3",
+    "django-celery-beat",
+    "django-celery-results",
+    "django-debug-toolbar",
+    "django-environ",
+    "django-extensions",
+    "django-storages[s3]",
+    "gunicorn",
+    "ipython",
+    # 3.x drops send_default_pii
+    "sentry-sdk<3",
+    "unidecode",
+    "whitenoise",
+]
+
+[dependency-groups]
+dev = [
+    # 2.x is a rewrite that breaks the soft_assertions decorator
+    "assertpy<2",
+    "autoflake",
+    "black",
+    "django-stubs[compatible-mypy]",
+    "isort",
+    "mypy",
+    "pre-commit",
+    "pytest",
+    "pytest-django",
+    "pytest-mock",
+]
+
+[tool.uv]
+package = false

@@ -1,40 +1,34 @@
-requires:
-	pip-compile requirements/requirements.in
-	pip-compile requirements/dev-requirements.in
-
-install:
-	.venv/bin/pip-sync requirements/requirements.txt
+COMPOSE = docker compose -f docker/docker-compose.yml --project-directory .
 
 install_dev:
-	pip install pip-tools==6.6.1
-	pip-sync requirements/requirements.txt requirements/dev-requirements.txt
+	uv sync
 	npm ci
 
 build:
 	npm run prod
-	DEBUG=True python manage.py collectstatic --noinput
+	DEBUG=True uv run python manage.py collectstatic --noinput
 
 check:
-	autoflake choralcat/ -c -r --ignore-init-module-imports --remove-all-unused-imports
-	isort choralcat/ --profile black --check
-	black choralcat/ --check --line-length 120
-	mypy choralcat/
+	uv run autoflake choralcat/ -c -r --ignore-init-module-imports --remove-all-unused-imports
+	uv run isort choralcat/ --profile black --check
+	uv run black choralcat/ --check --line-length 120
+	uv run mypy choralcat/
 
 mypy:
-	mypy choralcat/
+	uv run mypy choralcat/
 
 test:
-	pytest --no-migrations
+	uv run python manage.py makemigrations --check --dry-run
+	uv run pytest
 
 docker_build:
-	docker build . --tag jerkeeler/choralcat:app-dev -f docker/app/Dockerfile --target dev
-	docker build . --tag jerkeeler/choralcat:caddy-dev -f docker/caddy/Dockerfile
+	docker build . --tag ghcr.io/jerkeeler/choralcat:dev -f docker/app/Dockerfile
 
 dock_down:
-	docker-compose -f docker/docker-compose.yml --project-directory . down
+	$(COMPOSE) down
 
 dock_up:
-	docker-compose -f docker/docker-compose.yml --project-directory . up -d
+	$(COMPOSE) up -d
 
 dock_migrate:
-	docker-compose -f docker/docker-compose.yml --project-directory . run app ../venv/bin/python manage.py migrate
+	$(COMPOSE) run --rm app python manage.py migrate

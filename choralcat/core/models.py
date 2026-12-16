@@ -34,7 +34,7 @@ class TokenModel(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.token:
             poss_token = gen_token()
-            while len(type(self).objects.filter(token=poss_token)) > 0:
+            while len(type(self)._default_manager.filter(token=poss_token)) > 0:
                 poss_token = gen_token()
             logger.debug(f"Created new token {poss_token} for model {self.__class__.__name__}")
             self.token = poss_token

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Release a published main commit on the server: ops/deploy [SHA]. Defaults to the latest origin/main.
+# The body runs as one function because git checkout may replace this file while it runs.
+set -euo pipefail
+
+stop() { echo "STOP $*" >&2; exit 1; }
+
+# Compose reads the image tag from VERSION
+compose() { docker compose -f docker/docker-compose.yml --project-directory . "$@"; }
+
+preflight() {
+    [ -f .env ] || stop "missing .env"
+    # Migrating without a database would create an empty one and put a blank site live
+    [ -f data/db.sqlite3 ] || stop "missing data/db.sqlite3"
+    docker network inspect choralcat-proxy >/dev/null || stop "missing choralcat-proxy network"
+    compose config --quiet || stop "invalid Compose configuration"
+}
+
+restore() {
+    echo "Migration failed, restoring the database and ${previous}" >&2
+    cp "$backup" data/db.sqlite3
+    [ "$previous" != none ] || stop "no previous release to restart"
+    git checkout -q --detach "${previous#sha-}"
+    VERSION=$previous compose up -d
+    exit 1
+}
+
+deploy() {
+    cd "$(dirname "$0")/.."
+    lock=.git/deploy.lock
+    mkdir "$lock" 2>/dev/null || stop "another deploy holds $lock"
+    trap 'rmdir "$lock"' EXIT
+
+    [ -z "$(git status --porcelain)" ] || stop "the checkout has local changes"
+    git fetch -q origin
+    release=$(git rev-parse --verify "${1:-origin/main}^{commit}")
+    # CI only publishes images for main
+    git merge-base --is-ancestor "$release" origin/main || stop "$release is not on origin/main"
+
+    container=$(docker ps -aq --filter label=com.docker.compose.project=choralcat \
+        --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=False)
+    previous=none
+    [ -z "$container" ] || previous=$(docker inspect -f '{{.Config.Image}}' "$container")
+    previous=${previous##*:}
+    rollback="There is no previous release to roll back to."
+    [ "$previous" = none ] || rollback="Roll back with: ops/deploy ${previous#sha-}"
+
+    if [ $# -eq 0 ]; then
+        git switch -q main
+        git merge -q --ff-only origin/main
+    else
+        git checkout -q --detach "$release"
+    fi
+    export VERSION="sha-$release"
+
+    preflight
+    # A missing tag means CI has not published this commit. Find out before stopping anything.
+    compose pull || stop "no image for $release, check that CI finished on main"
+
+    compose stop app celery-worker celery-beat
+    # The backup cleanup task only removes *.sqlite3 files, so these stay
+    backup="data/backups/before_$VERSION.bak"
+    cp data/db.sqlite3 "$backup"
+    compose run --rm app python manage.py migrate || restore
+    compose up -d --wait --wait-timeout 90 || stop "$release is unhealthy. $rollback"
+
+    echo "$(date -u +%FT%TZ) $VERSION previous=$previous" >> data/logs/deploys.log
+    echo "Deployed $release. $rollback"
+}
+
+deploy "$@"
+exit

@@ -12,25 +12,23 @@ create programs of music it.
 
 - Redis (not needed if not using celery)
   - Ensure that authentication is enabled and password is generated, put the password in the .env file
-- Python 3.10
-- Node v14
+- [uv](https://docs.astral.sh/uv/), which installs Python 3.13
+- Node 24
 
 ### Setup
 
 1. Clone this repo
-2. Create a python virtual environment
-3. Install dependencies `make install_dev`
-4. Copy `.env.example` to `.env` and fill in actual values
+2. Install dependencies `make install_dev`
+3. Copy `.env.example` to `.env` and fill in actual values
    - All example values should be fine for local development, except if you want to test celery. To test celery locally you must provide a valid REDIS_PASSWORD.
-5. Migrate your database `./manage migrate`
-6. Load fixture data `make load_testdata`
-7. Start a separate terminal session and start the JS/CSS development with `npm run dev`
-8. Run the Django development server with `./manage.py runserver`
-9. Enjoy and start development! Try visiting [localhost:8000](http://localhost:8000) and explore the app!
-   - Feel free to use `test_user` with `testpassword` (from fixtures) or create a super user with `./manage.py createsuperuser`
+4. Migrate your database `uv run python manage.py migrate`
+5. Create a user `uv run python manage.py createsuperuser`
+6. Start a separate terminal session and start the JS/CSS development with `npm run dev`
+7. Run the Django development server with `uv run python manage.py runserver`
+8. Enjoy and start development! Try visiting [localhost:8000](http://localhost:8000) and explore the app!
 
 Optional (setup pre-commit):
-1. (in your virtualenv) `pre-commit install`
+1. `uv run pre-commit install`
 
 ### Code Formatting
 
@@ -45,27 +43,15 @@ If code is not formatted, CI tests will fail and deploys will be blocked.
 
 ### Adding a new dependency
 
-If it's a dev dependency add it to [requirements/dev-requirements.in](./requirements/dev-requirements.in) if it's both
-a prod and dev dependency add it to [requirements/requirements.in](./requirements/requirements.in). Then
-run `make requires` to run pip-compile and automatically update the requirements.txt files which pin
-versions and are use for actually installing dependencies.
+Run `uv add <package>`, or `uv add --dev <package>` for a dev dependency. `uv lock --upgrade` picks up new
+releases of everything within the limits in [pyproject.toml](./pyproject.toml).
 
 ### Commands
 
 #### Staticfiles
 
-```bash
-# create JS bundle
-npm run prod
-# collect static files
-./manage.py collectstatic
-# create tarball
-tar -cvf staticfiles.tar staticfiles/
-# scp tarball
-scp staticfiles.tar ip:/apps/choralcat/
-# untar
-tar -xvf staticfiles.tar staticfiles/
-```
+`make build` creates the JS/CSS bundle and collects static files. The Docker image runs the same steps, and
+[WhiteNoise](https://whitenoise.readthedocs.io) serves the result.
 
 #### Celery
 
@@ -75,12 +61,12 @@ Redis as its backend.
 
 ```bash
 # Run celery locally
-celery -A choralcat worker --loglevel=INFO
+uv run celery -A choralcat worker --loglevel=INFO
 ```
 
 ```bash
 # Run celery beat locally
-celery -A choralcat beat -l INFO
+uv run celery -A choralcat beat -l INFO
 ```
 
 #### Redis
@@ -98,27 +84,36 @@ brew services restart redis
 
 ```bash
 # Create a new data migration
-./manage.py makemigrations --empty data_migrations --name "MyNameHere"
+uv run python manage.py makemigrations --empty data_migrations --name "MyNameHere"
 ```
 
 ### Testing
 
-test_user password is `test_password`.
-
-To run unit tests use `make test` or `./manage.py test`
+Run `make build` once so that the static files exist, then `make test`.
 
 ## Deployment
 
-This repo is equipped with CI/CD via GitHub Actions ([view workflow](./.github/workflows/choralcat-actions.yaml)). Tests are run on every
-branch push to GitHub and pushes to the `main` branch are automatically deployed
-to the site (only if tests pass). The site currently runs on a DigitalOcean droplet.
-The current flow generates static files and transfers them to the server using `scp`
-and then runs the [deploy script](./deploy.sh) on the server over ssh.
+GitHub Actions ([view workflow](./.github/workflows/choralcat-actions.yaml)) tests every push. A push to `main` also
+publishes `ghcr.io/jerkeeler/choralcat:sha-<commit>`. Nothing deploys automatically.
 
-#### Updating host action secrets
+To deploy, wait for CI to finish on `main`, then run the [deploy script](./ops/deploy) on the server:
 
-To update the SSH_KNOWN_HOSTS secret run the following command and use the provided
-output as the secret:
 ```bash
-ssh-keyscan -H <host-ip>
+cd /apps/choralcat
+ops/deploy          # latest commit on main
+ops/deploy <sha>    # a specific commit on main, also how you roll back
 ```
+
+The script pulls the code and image first, so a missing image leaves the site running. It then stops the app, saves
+a copy of the database to `data/backups/before_sha-<commit>.bak`, migrates, and starts the new release. A failed
+migration restores that copy and the previous release. Rolling back to an older commit does not undo migrations. If
+the old code needs the old schema, stop the app and restore the copy first.
+
+The site runs on the aomstats server. [server-caddy](https://github.com/jerkeeler/server-caddy) terminates TLS and
+reaches the app over the external `choralcat-proxy` Docker network.
+
+Compose passes the whole `.env` file to the containers. In production:
+
+- `DEBUG` must be `False`.
+- `AWS_LOCATION` must be unset or `uploads`.
+- Setting `SENTRY_DSN` turns on Sentry.
