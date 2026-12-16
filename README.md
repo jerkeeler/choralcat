@@ -93,13 +93,24 @@ Run `make build` once so that the static files exist, then `make test`.
 
 ## Deployment
 
-GitHub Actions ([view workflow](./.github/workflows/choralcat-actions.yaml)) tests every push and publishes an image
-to `ghcr.io/jerkeeler/choralcat` from `main`. To deploy, run the workflow by hand on `main`. It runs the
-[deploy script](./deploy.sh) on the server over ssh.
+GitHub Actions ([view workflow](./.github/workflows/choralcat-actions.yaml)) tests every push. A push to `main` also
+publishes `ghcr.io/jerkeeler/choralcat:sha-<commit>`. Nothing deploys automatically.
 
-The site runs in `/apps/choralcat` on the aomstats server.
-[server-caddy](https://github.com/jerkeeler/server-caddy) terminates TLS and reaches the app over the external
-`choralcat-proxy` Docker network. Create the network once with `docker network create choralcat-proxy`.
+To deploy, wait for CI to finish on `main`, then run the [deploy script](./ops/deploy) on the server:
+
+```bash
+cd /apps/choralcat
+ops/deploy          # latest commit on main
+ops/deploy <sha>    # a specific commit on main, also how you roll back
+```
+
+The script pulls the code and image first, so a missing image leaves the site running. It then stops the app, saves
+a copy of the database to `data/backups/before_sha-<commit>.bak`, migrates, and starts the new release. A failed
+migration restores that copy and the previous release. Rolling back to an older commit does not undo migrations. If
+the old code needs the old schema, stop the app and restore the copy first.
+
+The site runs on the aomstats server. [server-caddy](https://github.com/jerkeeler/server-caddy) terminates TLS and
+reaches the app over the external `choralcat-proxy` Docker network.
 
 Compose passes the whole `.env` file to the containers. In production:
 

@@ -1,5 +1,5 @@
 x-app: &app
-  image: "ghcr.io/jerkeeler/choralcat:${VERSION}"
+  image: "ghcr.io/jerkeeler/choralcat:${VERSION:?Set VERSION to an image tag}"
   restart: unless-stopped
   env_file: .env
   environment:
@@ -15,6 +15,19 @@ services:
       default:
       choralcat-proxy:
         aliases: [choralcat-web]
+    # Django only answers hosts in ALLOWED_HOSTS
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          from urllib.request import Request, urlopen
+          urlopen(Request("http://localhost:8000/", headers={"Host": "choralcat.org"}), timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 2s
     depends_on:
       - redis
   celery-worker:

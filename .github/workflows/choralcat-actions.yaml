@@ -1,8 +1,5 @@
-name: ChoralCat CI/CD
-on:
-  push:
-  # Deploys only run by hand, from the Actions tab on main
-  workflow_dispatch:
+name: ChoralCat CI
+on: [ push ]
 
 permissions:
   contents: read
@@ -36,15 +33,10 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      version: ${{ steps.vars.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write version file
-        id: vars
-        run: |
-          git rev-parse --short=7 HEAD > .version
-          echo "version=$(cat .version)" >> "$GITHUB_OUTPUT"
+        run: echo "${{ github.sha }}" > .version
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GitHub Container Registry
         if: github.ref == 'refs/heads/main'
@@ -59,30 +51,4 @@ jobs:
           context: .
           file: docker/app/Dockerfile
           push: ${{ github.ref == 'refs/heads/main' }}
-          tags: |
-            ghcr.io/jerkeeler/choralcat:latest
-            ghcr.io/jerkeeler/choralcat:${{ steps.vars.outputs.version }}
-
-  deploy:
-    needs: image
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    concurrency: deploy-prod
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run deploy script on host
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: /apps/choralcat/deploy.sh ${{ needs.image.outputs.version }}
-      - name: Create Sentry release
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3.9.2
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-        with:
-          environment: production
-          release: ${{ needs.image.outputs.version }}
+          tags: ghcr.io/jerkeeler/choralcat:sha-${{ github.sha }}
