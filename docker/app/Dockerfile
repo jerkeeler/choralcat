@@ -27,4 +27,4 @@ RUN groupadd -g 1000 app && useradd -r -u 1000 -g app app-user \
     && chown -R app-user:app data
 USER app-user
 
-CMD ["gunicorn", "choralcat.wsgi", "-w=4", "--bind=0.0.0.0:8000"]
+CMD ["gunicorn", "choralcat.wsgi", "-w=4", "--bind=0.0.0.0:8000", "--no-control-socket"]

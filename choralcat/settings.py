@@ -36,7 +36,7 @@ env = environ.Env(
     REDIS_HOST=(str, "127.0.0.1"),
     REDIS_PORT=(str, "6379"),
     REDIS_PASSWORD=(str, "notarealpassword"),
-    SECRET_KEY=(str, get_random_secret_key()),
+    SECRET_KEY=(str, None),
     SENTRY_DSN=(str, None),
     AWS_S3_ACCESS_KEY_ID=(str, None),
     AWS_S3_SECRET_ACCESS_KEY=(str, None),
@@ -54,7 +54,8 @@ env.read_env(os.path.join(BASE_DIR, ".env"))
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env("SECRET_KEY")
+# A generated key cannot be an env default, environ recurses forever when one starts with "$"
+SECRET_KEY = env("SECRET_KEY") or get_random_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env("DEBUG")

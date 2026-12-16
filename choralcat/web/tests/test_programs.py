@@ -1,5 +1,6 @@
 import io
 import zipfile
+from urllib.parse import quote
 
 import pytest
 from django.core.files.storage import FileSystemStorage
@@ -70,7 +71,7 @@ def test_score_lifecycle(logged_in_client: Client, compositions: list[Compositio
     assert score.file.storage.exists(score.file.name)
 
     response = logged_in_client.get("/catalog/piece-a/score/retrieve")
-    assert response["HX-Redirect"] == f"/scores/{org.slug}/score.pdf"
+    assert response["HX-Redirect"] == f"/scores/{quote(org.slug)}/score.pdf"
 
     assert logged_in_client.delete("/catalog/piece-a/score/score.pdf").status_code == 200
     assert not CompositionScore.objects.exists()
