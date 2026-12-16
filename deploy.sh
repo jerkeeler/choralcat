@@ -1,34 +1,31 @@
 #!/usr/bin/env bash
+# Usage: ./deploy.sh <short git sha>, runs on the server and needs the image for that commit on ghcr.io
+set -euo pipefail
 cd /apps/choralcat
 
-# Set version variables
-export VERSION=$1
-oldversion=$(cat .version)
+export VERSION=${1:?Pass the short git sha to deploy}
 
-# Pull latest code
-echo "Pulling latest code from master..."
-git fetch
 echo "Checking out commit ${VERSION}..."
-git checkout $VERSION
+git fetch
+git checkout "$VERSION"
 
-# Pulling latest docker images
-echo "Pulling down latest docker images for version ${VERSION}..."
-docker pull jerkeeler/choralcat:app-$VERSION
-docker pull jerkeeler/choralcat:caddy-$VERSION
+# Pull before stopping anything so a missing image cannot take the site down
+echo "Pulling image for version ${VERSION}..."
+docker pull "ghcr.io/jerkeeler/choralcat:${VERSION}"
 
-# Shutting down current services
-echo "Shutting down old docker images on version ${oldversion}"
+echo "Stopping services on version $(cat .version 2>/dev/null || echo unknown)"
 make dock_down
 
-# Migrating database
+if [ -f data/db.sqlite3 ]; then
+    # The backup cleanup task only matches *.sqlite3, so it leaves this file alone
+    cp data/db.sqlite3 data/backups/pre_deploy.bak
+fi
+
 echo "Migrating the database..."
 make dock_migrate
 
-# Restart the services
 echo "Starting up services on version ${VERSION}"
 make dock_up
-
-# Write new version
 echo "${VERSION}" > .version
 
 echo "Deploy complete!"
